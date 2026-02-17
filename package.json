@@ -1,0 +1,28 @@
+{
+  "name": "tennis-record-crawler",
+  "version": "1.0.0",
+  "description": "Crawl TennisRecord.com to extract dynamic ratings and recent match history for a list of players from a CSV.",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "crawl": "node src/index.js --input data/players.csv --output output/results.json",
+    "crawl:csv": "node src/index.js --input data/players.csv --output output/results.csv --format csv",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "axios-retry": "^4.4.1",
+    "cheerio": "^1.0.0",
+    "csv-parse": "^5.5.6",
+    "csv-stringify": "^6.5.1",
+    "p-limit": "^6.1.0",
+    "minimist": "^1.2.8",
+    "chalk": "^5.3.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.7",
+    "vitest": "^3.0.0"
+  }
+}
