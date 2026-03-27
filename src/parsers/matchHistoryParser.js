@@ -69,8 +69,18 @@ function parseMatchRow(cells, $, row) {
   // Dynamic rating: look for a decimal number (any rating range)
   const ratingCell = cells.find((c) => /^\d\.\d{2,4}$/.test(c));
 
-  // Match type
-  const matchTypeCell = cells.find((c) => /singles|doubles/i.test(c));
+  // Match type: look for cells starting with S/D (or containing "Singles"/"Doubles")
+  let matchTypeCell = cells.find((c) => /singles|doubles/i.test(c));
+  if (!matchTypeCell) {
+    // Try to find S or D pattern (e.g., "S", "D2", "D4", etc.)
+    matchTypeCell = cells.find((c) => /^[SD]\d*$/i.test(c.trim()));
+    // Normalize to "Singles" or "Doubles" for consistency
+    if (matchTypeCell) {
+      matchTypeCell = matchTypeCell.trim().toUpperCase().startsWith('S') 
+        ? "Singles" 
+        : "Doubles";
+    }
+  }
 
   return {
     date: dateCell,

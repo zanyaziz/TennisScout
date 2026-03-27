@@ -34,11 +34,24 @@ export function parseProfilePage($, queryName) {
   if (/Male/i.test(headerText)) result.gender = "Male";
   else if (/Female/i.test(headerText)) result.gender = "Female";
 
-  // Extract NTRP rating (e.g. "3.5 C 12/31/2024")
-  const ntrpMatch = headerText.match(/\|\s*([\d.]+)\s+\w+\s+([\d/]+)/);
+  // Extract NTRP rating (e.g. "3.5 C 12/31/2024" or from separate td "3.5 C12/31/2025")
+  let ntrpMatch = headerText.match(/\|\s*([\d.]+)\s+\w+\s+([\d/]+)/);
   if (ntrpMatch) {
     result.ntrpRating = parseFloat(ntrpMatch[1]);
     result.ntrpRatingDate = ntrpMatch[2];
+  } else {
+    // New format: NTRP rating is in a separate <td> after the player header
+    // Look for the td containing the player name, then find the next td with a rating pattern
+    const headerTd = $('a[href*="profile.aspx?playername"]').first().closest("td");
+    if (headerTd.length) {
+      const nextTd = headerTd.next("td").text().trim();
+      // Match "3.5 C12/31/2025" - rating, letter, date with format MM/DD/YYYY or M/DD/YYYY
+      const newFormatMatch = nextTd.match(/([\d.]+)\s*[A-Z]+(\d{1,2}\/\d{1,2}\/\d{4})/);
+      if (newFormatMatch) {
+        result.ntrpRating = parseFloat(newFormatMatch[1]);
+        result.ntrpRatingDate = newFormatMatch[2];
+      }
+    }
   }
 
   // ── Dynamic Rating row: "Estimated Dynamic Rating | 3.0662  2/12/2026"

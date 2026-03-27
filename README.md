@@ -57,6 +57,8 @@ npm run crawl:csv
 Example:
 ```bash
 node src/index.js --input my-players.csv --output out.csv --format csv --concurrency 3
+
+node src/index.js --input data/recruits.csv --output output/results-recruits.csv --format csv --concurrency 10 --name-format last-first
 ```
 
 ---

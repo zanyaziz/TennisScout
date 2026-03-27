@@ -10,19 +10,59 @@ import { stringify } from "csv-stringify/sync";
  */
 export function writeResults(results, filePath) {
   const rows = results.map((r) => {
+    // Build match results summary from ALL matches (most recent on left)
+    const matches = r.recentMatches ?? [];
+    const matchResultsSummary = matches
+      .map((m) => (m?.result === "W" ? "W" : m?.result === "L" ? "L" : ""))
+      .join("");
+
+    // Count singles and doubles games
+    const singlesCount = matches.filter(
+      (m) => m?.matchType && /singles/i.test(m.matchType)
+    ).length;
+    const doublesCount = matches.filter(
+      (m) => m?.matchType && /doubles/i.test(m.matchType)
+    ).length;
+
+    // Create combined games column
+    const gamesPlayed = `${singlesCount} singles, ${doublesCount} doubles`;
+
+    // Create year-specific match results
+    const getYearResults = (year) => {
+      return matches
+        .filter((m) => m?.date && m.date.endsWith(`/${year}`))
+        .sort((a, b) => {
+          // Sort by date descending (most recent first)
+          const dateA = new Date(a.date);
+          const dateB = new Date(b.date);
+          return dateB - dateA;
+        })
+        .map((m) => (m?.result === "W" ? "W" : m?.result === "L" ? "L" : ""))
+        .join("");
+    };
+
+    const matchResults2026 = getYearResults("2026");
+    const matchResults2025 = getYearResults("2025");
+    const matchResults2024 = getYearResults("2024");
+
     const base = {
       name: r.name,
       location: r.location ?? "",
       gender: r.gender ?? "",
+      games_summary: gamesPlayed,
       ntrp_rating: r.ntrpRating ?? "",
       ntrp_rating_date: r.ntrpRatingDate ?? "",
       dynamic_rating: r.dynamicRating ?? "",
       dynamic_rating_date: r.dynamicRatingDate ?? "",
+      match_results: matchResultsSummary,
+      match_results_2026: matchResults2026,
+      match_results_2025: matchResults2025,
+      match_results_2024: matchResults2024,
+      games_played: gamesPlayed,
       error: r.error ?? "",
     };
 
-    // Flatten last 3 matches into columns
-    const matches = r.recentMatches ?? [];
+    // Flatten last 3 matches into detailed columns (for quick reference)
     for (let i = 0; i < 3; i++) {
       const m = matches[i];
       const prefix = `match${i + 1}`;

@@ -147,7 +147,7 @@ export async function crawlPlayer(playerName, city) {
   let recentMatches = [];
   try {
     const $history = await fetchPage(historyUrl);
-    recentMatches = parseMatchHistory($history).slice(0, 3);
+    recentMatches = parseMatchHistory($history);
   } catch (err) {
     // Match history is best-effort; don't fail the whole player
     recentMatches = [];
