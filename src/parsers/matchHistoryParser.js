@@ -34,13 +34,12 @@ export function parseMatchHistory($) {
  * Attempts to extract a structured match object from a table row's cells.
  * TennisRecord's match history layout (based on inspection):
  *   cells[0]  = Date (e.g. "12/14/2024")
- *   cells[1]  = Event / Team name
- *   cells[2]  = Match Type (Singles / Doubles)
- *   cells[3]  = Partner (for doubles, else empty)
- *   cells[4]  = Opponent(s)
- *   cells[5]  = Score (e.g. "6-3 7-5")
- *   cells[6]  = W/L result
- *   cells[7]  = Dynamic rating after match
+ *   cells[1]  = League / Event
+ *   cells[2]  = Team name
+ *   cells[3]  = Match type (S1, D2, D1X, S1M, etc.)
+ *   cells[4]  = Partner for doubles  OR  Opponent for singles  (format: "Name(rating)")
+ *   cells[5]  = Opponents for doubles (two names concatenated)  OR  Result for singles
+ *   cells[6]+ = Result, Score, Dynamic rating after
  */
 function parseMatchRow(cells, $, row) {
   // Heuristic: first cell that looks like a date
@@ -49,43 +48,47 @@ function parseMatchRow(cells, $, row) {
 
   const dateIdx = cells.indexOf(dateCell);
 
-  // Extract opponents from anchor links in the row (more reliable than raw text)
-  const opponentLinks = [];
-  $(row)
-    .find("a")
-    .each((_, a) => {
-      const href = $(a).attr("href") || "";
-      if (href.includes("profile.aspx")) {
-        opponentLinks.push($(a).text().trim());
-      }
-    });
+  // Match type: S1, D2, D1X, S1M, etc. — may also be spelled out as "Singles"/"Doubles"
+  let matchTypeCell = cells.find((c) => /singles|doubles/i.test(c));
+  let isDoubles = matchTypeCell ? /doubles/i.test(matchTypeCell) : false;
 
-  // Score: look for a cell matching "d-d" or "d-d d-d" patterns (anchored to avoid false matches)
+  if (!matchTypeCell) {
+    const rawType = cells.find((c) => /^[SD]\d*[A-Za-z]*$/.test(c.trim()));
+    if (rawType) {
+      isDoubles = rawType.trim().toUpperCase().startsWith("D");
+      matchTypeCell = isDoubles ? "Doubles" : "Singles";
+    }
+  }
+
+  // Score: look for a cell matching "d-d" or "d-d d-d" patterns
   const scoreCell = cells.find((c) => /^\d+-\d+(\s+\d+-\d+)*$/.test(c));
 
   // Result: W or L
   const resultCell = cells.find((c) => /^\s*[WL]\s*$/.test(c));
 
-  // Dynamic rating: look for a decimal number (any rating range)
+  // Dynamic rating: decimal number like "3.0662"
   const ratingCell = cells.find((c) => /^\d\.\d{2,4}$/.test(c));
 
-  // Match type: look for cells starting with S/D (or containing "Singles"/"Doubles")
-  let matchTypeCell = cells.find((c) => /singles|doubles/i.test(c));
-  if (!matchTypeCell) {
-    // Try to find S or D pattern (e.g., "S", "D2", "D4", etc.)
-    matchTypeCell = cells.find((c) => /^[SD]\d*$/i.test(c.trim()));
-    // Normalize to "Singles" or "Doubles" for consistency
-    if (matchTypeCell) {
-      matchTypeCell = matchTypeCell.trim().toUpperCase().startsWith('S') 
-        ? "Singles" 
-        : "Doubles";
+  // Partner and opponents differ by match type.
+  // Partner/opponent names have the format "Name(rating)" — strip the rating suffix.
+  let partner = null;
+  let opponents = null;
+
+  if (isDoubles) {
+    const rawPartner = cells[dateIdx + 4] || null;
+    if (rawPartner) {
+      partner = rawPartner.replace(/\s*\([^)]*\)\s*$/, "").trim() || rawPartner;
     }
+    opponents = cells[dateIdx + 5] || null;
+  } else {
+    opponents = cells[dateIdx + 4] || null;
   }
 
   return {
     date: dateCell,
     matchType: matchTypeCell || null,
-    opponents: opponentLinks.length > 0 ? opponentLinks : cells[dateIdx + 4] || null,
+    partner,
+    opponents,
     score: scoreCell || null,
     result: resultCell ? resultCell.trim() : null,
     dynamicRatingAfter: ratingCell ? parseFloat(ratingCell) : null,

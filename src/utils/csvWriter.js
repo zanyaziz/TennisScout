@@ -2,6 +2,23 @@ import fs from "fs";
 import { stringify } from "csv-stringify/sync";
 
 /**
+ * Aggregates doubles partners across all matches for a player.
+ * Returns a string like "Simon Zhang: 3;\nAmber Shi: 2;"
+ */
+function buildDoublesPartners(matches) {
+  const counts = {};
+  for (const m of matches) {
+    if (m?.partner) {
+      counts[m.partner] = (counts[m.partner] || 0) + 1;
+    }
+  }
+  return Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, count]) => `${name}: ${count}`)
+    .join(";\n");
+}
+
+/**
  * Writes the crawl results to a CSV file.
  * Flattens nested objects (recentMatches become columns match1_date, etc.)
  *
@@ -58,6 +75,7 @@ export function writeResults(results, filePath) {
       utr_singles_status: r.utrSinglesStatus ?? "",
       utr_doubles: r.utrDoubles ?? "",
       utr_doubles_status: r.utrDoublesStatus ?? "",
+      doubles_partners: buildDoublesPartners(matches),
       match_results: matchResultsSummary,
       match_results_2026: matchResults2026,
       match_results_2025: matchResults2025,
