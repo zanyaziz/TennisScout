@@ -15,7 +15,7 @@ function buildDoublesPartners(matches) {
   return Object.entries(counts)
     .sort((a, b) => b[1] - a[1])
     .map(([name, count]) => `${name}: ${count}`)
-    .join(";\n");
+    .join("; ");
 }
 
 /**
