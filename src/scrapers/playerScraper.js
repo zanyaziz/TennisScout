@@ -88,22 +88,21 @@ async function searchPlayer(firstName, lastName, city) {
     results.push({ href, name, city: cityText });
   });
 
-  if (results.length === 0) return null;
-  if (results.length === 1) return results[0].href;
+  if (results.length === 0) return [];
+  if (results.length === 1) return [results[0].href];
 
-  // Multiple results — try to match by city
+  // Multiple results — filter by city match, preserving order
   if (city) {
     const normalizedCity = city.toLowerCase().trim();
-    const match = results.find((r) => {
-      // Search result city is like "Seattle, WA" — match against CSV city (e.g. "Seattle")
+    const cityMatches = results.filter((r) => {
       const resultCity = r.city.toLowerCase();
       return resultCity.startsWith(normalizedCity) || resultCity.includes(normalizedCity);
     });
-    if (match) return match.href;
+    if (cityMatches.length > 0) return cityMatches.map((r) => r.href);
   }
 
-  // Fallback: return first result
-  return results[0].href;
+  // Fallback: return all results so caller can try them in order
+  return results.map((r) => r.href);
 }
 
 /**
@@ -120,25 +119,41 @@ export async function crawlPlayer(playerName, city) {
   const firstName = parts[0];
   const lastName = parts.slice(1).join(" ");
 
-  // Step 1: Search for the player to get the correct profile URL
-  const profilePath = await searchPlayer(firstName, lastName, city);
+  // Step 1: Search for the player to get candidate profile URLs
+  const candidates = await searchPlayer(firstName, lastName, city);
 
   await sleep(1000 + Math.random() * 2000);
 
-  // Step 2: Fetch the player profile page
-  let profileUrl;
-  if (profilePath) {
-    // Use the search result URL (includes &s= for disambiguation)
-    profileUrl = profilePath.startsWith("/") ? profilePath : `/${profilePath}`;
-  } else {
-    // Fallback to direct URL if search returned nothing
-    profileUrl = `/adult/profile.aspx?playername=${encodeURIComponent(playerName)}`;
+  // Step 2: Try each candidate profile in order, picking the first one with actual data.
+  // This handles the case where multiple players share the same name and city — the first
+  // result may have no ratings while a later one does.
+  const profilePaths =
+    candidates.length > 0
+      ? candidates
+      : [`/adult/profile.aspx?playername=${encodeURIComponent(playerName)}`];
+
+  let profileData;
+  let profileUrl = profilePaths[0].startsWith("/") ? profilePaths[0] : `/${profilePaths[0]}`;
+
+  for (const path of profilePaths) {
+    const url = path.startsWith("/") ? path : `/${path}`;
+    const $p = await fetchPage(url);
+    const data = parseProfilePage($p, playerName);
+    if (data.dynamicRating != null || data.ntrpRating != null) {
+      profileData = data;
+      profileUrl = url;
+      break;
+    }
+    // This candidate has no data — try the next one (with a short polite delay)
+    if (path !== profilePaths[profilePaths.length - 1]) {
+      await sleep(500 + Math.random() * 500);
+    } else {
+      // Exhausted all candidates; keep the last result
+      profileData = data;
+      profileUrl = url;
+    }
   }
 
-  const $profile = await fetchPage(profileUrl);
-  const profileData = parseProfilePage($profile, playerName);
-
-  // Polite delay between requests to avoid throttling
   await sleep(1000 + Math.random() * 2000);
 
   // Step 3: Fetch recent match history and UTR rating in parallel
