@@ -84,7 +84,7 @@ async function main() {
       console.log(`  ${chalk.red("✗")} ${r.name}: ${r.error}`);
     } else {
       console.log(
-        `  ${chalk.green("✓")} ${chalk.bold(r.name)} — Dynamic: ${r.dynamicRating ?? "n/a"} | NTRP: ${r.ntrpRating ?? "n/a"} | Total games: ${r.recentMatches?.length ?? 0}`
+        `  ${chalk.green("✓")} ${chalk.bold(r.name)} — Dynamic: ${r.dynamicRating ?? "n/a"} | NTRP: ${r.ntrpRating ?? "n/a"} | UTR: ${r.utrSingles ?? "n/a"} | Total games: ${r.recentMatches?.length ?? 0}`
       );
     }
   }

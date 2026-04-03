@@ -4,6 +4,7 @@ import * as cheerio from "cheerio";
 import { parseProfilePage } from "../parsers/profileParser.js";
 import { parseMatchHistory } from "../parsers/matchHistoryParser.js";
 import { sleep } from "../utils/sleep.js";
+import { fetchUtrRating } from "./utrScraper.js";
 
 const BASE_URL = "https://www.tennisrecord.com";
 
@@ -140,21 +141,20 @@ export async function crawlPlayer(playerName, city) {
   // Polite delay between requests to avoid throttling
   await sleep(1000 + Math.random() * 2000);
 
-  // Step 3: Fetch recent match history
-  // Build history URL from the profile URL's query params to preserve the &s= param
+  // Step 3: Fetch recent match history and UTR rating in parallel
   const profileQuery = profileUrl.split("?")[1] || `playername=${encodeURIComponent(playerName)}`;
   const historyUrl = `/adult/matchhistory.aspx?year=Recent&${profileQuery}`;
-  let recentMatches = [];
-  try {
-    const $history = await fetchPage(historyUrl);
-    recentMatches = parseMatchHistory($history);
-  } catch (err) {
-    // Match history is best-effort; don't fail the whole player
-    recentMatches = [];
-  }
+
+  const [recentMatches, utrData] = await Promise.all([
+    fetchPage(historyUrl)
+      .then(($history) => parseMatchHistory($history))
+      .catch(() => []),
+    fetchUtrRating(playerName, city),
+  ]);
 
   return {
     ...profileData,
     recentMatches,
+    ...utrData,
   };
 }
