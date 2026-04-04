@@ -8,18 +8,20 @@
     "start": "node src/index.js",
     "crawl": "node src/index.js --input data/players.csv --output output/results.json",
     "crawl:csv": "node src/index.js --input data/players.csv --output output/results.csv --format csv",
+    "import:usta": "node src/tools/importUstaRoster.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
     "axios": "^1.7.7",
     "axios-retry": "^4.4.1",
+    "chalk": "^5.3.0",
     "cheerio": "^1.0.0",
     "csv-parse": "^5.5.6",
     "csv-stringify": "^6.5.1",
-    "p-limit": "^6.1.0",
     "minimist": "^1.2.8",
-    "chalk": "^5.3.0"
+    "p-limit": "^6.1.0",
+    "puppeteer": "^24.40.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.7",
