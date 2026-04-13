@@ -22,7 +22,7 @@ describe("readPlayersFromCSV", () => {
   });
 
   it("reads a CSV with 'playername' column", () => {
-    const file = writeTempCSV("playername,notes\nRoger Federer,goat\n");
+    const file = writeTempCSV("playername,city\nRoger Federer,Basel\n");
     const players = readPlayersFromCSV(file);
     expect(players).toHaveLength(1);
     expect(players[0].playername).toBe("Roger Federer");

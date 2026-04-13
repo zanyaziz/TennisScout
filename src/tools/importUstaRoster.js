@@ -514,11 +514,11 @@ async function main() {
         const cityState = await getPlayerCity(page, ROSTER_URL, player.postbackTarget);
         const city = extractCity(cityState);
         console.log(chalk.green(`✓ ${cityState || "(no city found)"}`));
-        rows.push({ name: player.name, city, notes: "" });
+        rows.push({ name: player.name, city });
         await sleep(300 + Math.random() * 300);
       } catch (err) {
         console.log(chalk.red(`✗ ${err.message}`));
-        rows.push({ name: player.name, city: "", notes: "" });
+        rows.push({ name: player.name, city: "" });
       }
     }
 
@@ -528,7 +528,7 @@ async function main() {
       fs.mkdirSync(outputDir, { recursive: true });
     }
 
-    const csv = stringify(rows, { header: true, columns: ["name", "city", "notes"] });
+    const csv = stringify(rows, { header: true, columns: ["name", "city"] });
     fs.writeFileSync(OUTPUT_FILE, csv, "utf-8");
 
     console.log(chalk.bold.green(`\n✅ Done! ${rows.length} players written to ${OUTPUT_FILE}\n`));

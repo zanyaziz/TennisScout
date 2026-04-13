@@ -86,7 +86,7 @@ node src/tools/importUstaRoster.js --url "..." --headless false --slow 200
 2. Navigates to the team URL — works from any tab (Team Summary, Match Schedule, Player Roster, etc.)
 3. Extracts every player name and their ASP.NET postback link
 4. Visits each player's profile page and pulls their city/state
-5. Writes a CSV with columns `name`, `city`, `notes`
+5. Writes a CSV with columns `name`, `city`
 
 ### Troubleshooting
 
@@ -101,10 +101,10 @@ Run with `--headless false --slow 200` to watch the browser step through the flo
 ### Output
 
 ```csv
-name,city,notes
-Leo Liu,Kirkland WA,
-Zeller Zheng,Bellevue WA,
-Harold Wu,Redmond WA,
+name,city
+Leo Liu,Kirkland WA
+Zeller Zheng,Bellevue WA
+Harold Wu,Redmond WA
 ```
 
 ---
@@ -167,9 +167,9 @@ node src/index.js \
 The CSV must have a header row. The player name column can be named: `name`, `playername`, `player_name`, `player`, or `full_name`. `city` is optional but improves disambiguation when multiple players share the same name.
 
 ```csv
-name,city,notes
-Mak Abulhosn,Seattle WA,captain
-Jane Smith,Portland OR,
+name,city
+Mak Abulhosn,Seattle WA
+Jane Smith,Portland OR
 ```
 
 ---
