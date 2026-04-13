@@ -147,7 +147,7 @@ node src/index.js --input data/recruits.csv --output output/recruits.csv --forma
 ## Full End-to-End Example
 
 ```bash
-# 1. Import a rival team's roster from their USTA page
+# 1. Import a rival team's roster from their USTA page. (The url below is the link that you see when you log in and click on the opponents team.)
 USTA_USERNAME=you@email.com USTA_PASSWORD=secret \
   node src/tools/importUstaRoster.js \
   --url "https://tennislink.usta.com/Leagues/Main/StatsAndStandings.aspx?t=R-3#&s=2pVc5rGscUHGEAqSai2pod5FLCg7P2wS0" \
