@@ -336,10 +336,47 @@ async function extractRosterPlayers(page) {
 }
 
 /**
+ * Extracts the player record header (Player Name + City/State) from the current page.
+ * Returns { playerName, cityState } or null if the player record section isn't present.
+ */
+async function extractPlayerRecord(page) {
+  return page.evaluate(() => {
+    // Find the table that has both "Player Name" and "City/State" column headers
+    const tables = Array.from(document.querySelectorAll("table"));
+    for (const table of tables) {
+      const allRows = Array.from(table.rows);
+      for (let rowIdx = 0; rowIdx < allRows.length - 1; rowIdx++) {
+        const headerRow = allRows[rowIdx];
+        const headerCells = Array.from(headerRow.querySelectorAll("th, td"));
+        const nameHeaderCell = headerCells.find((c) => /player\s*name/i.test(c.textContent.trim()));
+        const cityHeaderCell = headerCells.find((c) => /city\s*[/,]?\s*state/i.test(c.textContent.trim()));
+        if (!nameHeaderCell || !cityHeaderCell) continue;
+
+        const dataRow = allRows[rowIdx + 1];
+        if (!dataRow) continue;
+
+        const getDataCell = (headerCell) => {
+          const idx = headerCell.cellIndex;
+          return (
+            Array.from(dataRow.querySelectorAll("td")).find((td) => td.cellIndex === idx) ??
+            Array.from(dataRow.querySelectorAll("td"))[idx]
+          );
+        };
+
+        const playerName = getDataCell(nameHeaderCell)?.textContent.trim() ?? "";
+        const cityState = getDataCell(cityHeaderCell)?.textContent.trim() ?? "";
+        if (playerName || cityState) return { playerName, cityState };
+      }
+    }
+    return null;
+  });
+}
+
+/**
  * Clicks a player's postback link on the team page, extracts their City/State,
  * then navigates back to the team page for the next player.
  */
-async function getPlayerCity(page, teamUrl, postbackTarget) {
+async function getPlayerCity(page, teamUrl, postbackTarget, expectedName) {
   // Ensure we're on the team page (needed for ViewState)
   const baseUrl = teamUrl.split("#")[0];
   if (!page.url().startsWith(baseUrl)) {
@@ -378,57 +415,37 @@ async function getPlayerCity(page, teamUrl, postbackTarget) {
   // Start watching for navigation BEFORE clicking (full postback players)
   const navPromise = page.waitForNavigation({ waitUntil: "load", timeout: 20000 }).catch(() => null);
   await linkHandle.click();
+  await navPromise;
 
-  // Wait for navigation to complete OR for City/State to appear via AJAX —
-  // whichever comes first. Then always wait for City/State explicitly so that
-  // full-postback players (who navigate to a new page) give the page JS time
-  // to render the player header table before we scrape it.
-  await Promise.race([
-    navPromise,
-    page.waitForFunction(
-      () => Array.from(document.querySelectorAll("th, td"))
-        .some((c) => /city\s*[/,]?\s*state/i.test(c.textContent.trim())),
-      { timeout: 20000 }
-    ).catch(() => null),
-  ]);
-
-  // Explicitly wait for City/State to be present in the DOM (handles cases where
-  // navPromise resolved first but the page JS hasn't finished rendering yet).
+  // Wait for THIS player's record to appear — keying on their name in the "Player Name"
+  // column ensures we don't read stale data from the previous player still in the DOM.
+  const nameParts = expectedName.trim().toLowerCase().split(/\s+/);
   await page.waitForFunction(
-    () => Array.from(document.querySelectorAll("th, td"))
-      .some((c) => /city\s*[/,]?\s*state/i.test(c.textContent.trim())),
-    { timeout: 10000 }
+    (parts) => {
+      const cells = Array.from(document.querySelectorAll("th, td"));
+      const nameHeader = cells.find((c) => /player\s*name/i.test(c.textContent.trim()));
+      if (!nameHeader) return false;
+      const row = nameHeader.closest("tr");
+      const table = row?.closest("table");
+      if (!table) return false;
+      const allRows = Array.from(table.rows);
+      const rowIdx = allRows.indexOf(row);
+      const dataRow = allRows[rowIdx + 1];
+      if (!dataRow) return false;
+      const idx = nameHeader.cellIndex;
+      const dataCell =
+        Array.from(dataRow.querySelectorAll("td")).find((td) => td.cellIndex === idx) ??
+        Array.from(dataRow.querySelectorAll("td"))[idx];
+      const name = (dataCell?.textContent ?? "").trim().toLowerCase();
+      return parts.every((part) => name.includes(part));
+    },
+    { timeout: 15000 },
+    nameParts
   ).catch(() => null);
-  await sleep(300);
 
-  // Extract City/State from the player header table.
-  // Use table.rows (which spans thead/tbody/tfoot) so we correctly find the
-  // data row even when the header row is in <thead> and the data is in <tbody>.
-  const cityState = await page.evaluate(() => {
-    const allCells = Array.from(document.querySelectorAll("th, td"));
-    for (const cell of allCells) {
-      if (/city\s*[/,]?\s*state/i.test(cell.textContent.trim())) {
-        const row = cell.closest("tr");
-        if (!row) continue;
-        const colIdx = cell.cellIndex; // DOM column index, handles mixed th/td correctly
-        // Use table.rows to traverse across thead/tbody boundaries
-        const table = row.closest("table");
-        if (!table) continue;
-        const allRows = Array.from(table.rows);
-        const rowIdx = allRows.indexOf(row);
-        const nextRow = allRows[rowIdx + 1];
-        if (nextRow) {
-          // Find the data cell at the same column position
-          const dataCell = Array.from(nextRow.querySelectorAll("td"))
-            .find((td) => td.cellIndex === colIdx);
-          const val = (dataCell ?? Array.from(nextRow.querySelectorAll("td"))[colIdx])
-            ?.textContent.trim();
-          if (val) return val;
-        }
-      }
-    }
-    return "";
-  });
+  // Extract both name and city from the player record header table
+  const record = await extractPlayerRecord(page);
+  const cityState = record?.cityState ?? "";
 
   // Go back to the team page for the next player (handle both full nav and AJAX)
   const currentUrl = page.url();
@@ -511,7 +528,7 @@ async function main() {
     for (const player of players) {
       process.stdout.write(`  ${chalk.bold(player.name)}... `);
       try {
-        const cityState = await getPlayerCity(page, ROSTER_URL, player.postbackTarget);
+        const cityState = await getPlayerCity(page, ROSTER_URL, player.postbackTarget, player.name);
         const city = extractCity(cityState);
         console.log(chalk.green(`✓ ${cityState || "(no city found)"}`));
         rows.push({ name: player.name, city });
