@@ -347,6 +347,30 @@ async function getPlayerCity(page, teamUrl, postbackTarget) {
     await sleep(2000);
   }
 
+  // Dismiss any cookie consent popup that may be blocking clicks
+  await page.evaluate(() => {
+    const cookieSelectors = [
+      'button[id*="accept" i]',
+      'button[class*="accept" i]',
+      'a[id*="accept" i]',
+      'input[id*="accept" i]',
+      '#onetrust-accept-btn-handler',
+      '.cookie-accept',
+      '[data-testid*="cookie-accept"]',
+    ];
+    for (const sel of cookieSelectors) {
+      const el = document.querySelector(sel);
+      if (el && el.offsetParent !== null) { el.click(); return; }
+    }
+    // Fallback: look for any visible button/link containing "Accept" text
+    const btns = Array.from(document.querySelectorAll('button, a, input[type="button"]'));
+    const acceptBtn = btns.find(
+      (b) => /accept\s*(all)?/i.test(b.textContent.trim()) && b.offsetParent !== null
+    );
+    if (acceptBtn) acceptBtn.click();
+  }).catch(() => {});
+  await sleep(300);
+
   // Click the player link and wait for the City/State label to appear on the player page
   const linkHandle = await page.$(`a[href*="${postbackTarget.replace(/\$/g, "\\$")}"]`);
   if (!linkHandle) throw new Error(`Could not find link for postback target: ${postbackTarget}`);
@@ -355,7 +379,10 @@ async function getPlayerCity(page, teamUrl, postbackTarget) {
   const navPromise = page.waitForNavigation({ waitUntil: "load", timeout: 20000 }).catch(() => null);
   await linkHandle.click();
 
-  // Wait for City/State to appear (AJAX players) or navigation to complete (full postback players)
+  // Wait for navigation to complete OR for City/State to appear via AJAX —
+  // whichever comes first. Then always wait for City/State explicitly so that
+  // full-postback players (who navigate to a new page) give the page JS time
+  // to render the player header table before we scrape it.
   await Promise.race([
     navPromise,
     page.waitForFunction(
@@ -364,20 +391,38 @@ async function getPlayerCity(page, teamUrl, postbackTarget) {
       { timeout: 20000 }
     ).catch(() => null),
   ]);
-  await sleep(500);
 
-  // Extract City/State from the header table
+  // Explicitly wait for City/State to be present in the DOM (handles cases where
+  // navPromise resolved first but the page JS hasn't finished rendering yet).
+  await page.waitForFunction(
+    () => Array.from(document.querySelectorAll("th, td"))
+      .some((c) => /city\s*[/,]?\s*state/i.test(c.textContent.trim())),
+    { timeout: 10000 }
+  ).catch(() => null);
+  await sleep(300);
+
+  // Extract City/State from the player header table.
+  // Use table.rows (which spans thead/tbody/tfoot) so we correctly find the
+  // data row even when the header row is in <thead> and the data is in <tbody>.
   const cityState = await page.evaluate(() => {
     const allCells = Array.from(document.querySelectorAll("th, td"));
     for (const cell of allCells) {
       if (/city\s*[/,]?\s*state/i.test(cell.textContent.trim())) {
         const row = cell.closest("tr");
         if (!row) continue;
-        const cells = Array.from(row.querySelectorAll("th, td"));
-        const colIdx = cells.indexOf(cell);
-        const nextRow = row.nextElementSibling;
+        const colIdx = cell.cellIndex; // DOM column index, handles mixed th/td correctly
+        // Use table.rows to traverse across thead/tbody boundaries
+        const table = row.closest("table");
+        if (!table) continue;
+        const allRows = Array.from(table.rows);
+        const rowIdx = allRows.indexOf(row);
+        const nextRow = allRows[rowIdx + 1];
         if (nextRow) {
-          const val = Array.from(nextRow.querySelectorAll("td"))[colIdx]?.textContent.trim();
+          // Find the data cell at the same column position
+          const dataCell = Array.from(nextRow.querySelectorAll("td"))
+            .find((td) => td.cellIndex === colIdx);
+          const val = (dataCell ?? Array.from(nextRow.querySelectorAll("td"))[colIdx])
+            ?.textContent.trim();
           if (val) return val;
         }
       }
