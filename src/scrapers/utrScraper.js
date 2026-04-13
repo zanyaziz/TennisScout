@@ -1,4 +1,5 @@
 import axios from "axios";
+import { normalizeCity } from "../utils/cityNormalizer.js";
 
 const UTR_SEARCH_URL = "https://app.utrsports.net/api/v2/search/players";
 
@@ -44,11 +45,11 @@ export async function fetchUtrRating(playerName, city) {
   // Disambiguate by city if provided and there are multiple candidates
   let best = candidates[0];
   if (city && candidates.length > 1) {
-    const cityLower = city.toLowerCase().trim();
+    const inputCity = normalizeCity(city);
     const cityMatch = candidates.find((h) => {
-      const loc = (h.source?.location?.display ?? "").toLowerCase();
-      const cityName = (h.source?.location?.cityName ?? "").toLowerCase();
-      return cityName.startsWith(cityLower) || loc.includes(cityLower);
+      const locCity = normalizeCity(h.source?.location?.cityName ?? "");
+      const locDisplay = normalizeCity(h.source?.location?.display ?? "");
+      return locCity === inputCity || locDisplay.includes(inputCity) || inputCity.includes(locCity);
     });
     if (cityMatch) best = cityMatch;
   }

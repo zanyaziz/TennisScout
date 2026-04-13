@@ -5,6 +5,7 @@ import { parseProfilePage } from "../parsers/profileParser.js";
 import { parseMatchHistory } from "../parsers/matchHistoryParser.js";
 import { sleep } from "../utils/sleep.js";
 import { fetchUtrRating } from "./utrScraper.js";
+import { normalizeCity } from "../utils/cityNormalizer.js";
 
 const BASE_URL = "https://www.tennisrecord.com";
 
@@ -93,10 +94,10 @@ async function searchPlayer(firstName, lastName, city) {
 
   // Multiple results — filter by city match, preserving order
   if (city) {
-    const normalizedCity = city.toLowerCase().trim();
+    const inputCity = normalizeCity(city);
     const cityMatches = results.filter((r) => {
-      const resultCity = r.city.toLowerCase();
-      return resultCity.startsWith(normalizedCity) || resultCity.includes(normalizedCity);
+      const resultCity = normalizeCity(r.city);
+      return resultCity === inputCity || resultCity.includes(inputCity) || inputCity.includes(resultCity);
     });
     if (cityMatches.length > 0) return cityMatches.map((r) => r.href);
   }
